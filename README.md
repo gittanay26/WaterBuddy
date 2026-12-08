@@ -4,26 +4,8 @@
 
 WaterBuddy is a hydration-tracking application designed to help users build a simple and consistent water-drinking habit. It includes a personalised dashboard, water intake tracking, progress monitoring, achievements and settings.
 
-## **How to Run the App**
-
-1. Install Python 3.10 or newer.
-2. Keep `app.py`, `requirements.txt`, and the optional `droppy.png` and `waterbuddy_intro.mp4` files in the same folder.
-3. Open the folder in VS Code.
-4. Open the terminal and run:
-
-**Step 1: Install the required libraries**
-
-```
-python -m pip install -r requirements.txt
-```
-
-**Step 2: Run the application**
-
-```
-python -m streamlit run app.py
-```
-
-5\. The application will open in your browser using the local URL displayed in the terminal.
+## **to Run the App**
+https://watterbuddy-tanayjaiswal.streamlit.app/
 
 ## **Features**
 
