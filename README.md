@@ -5,6 +5,7 @@
 WaterBuddy is a hydration-tracking application designed to help users build a simple and consistent water-drinking habit. It includes a personalised dashboard, water intake tracking, progress monitoring, achievements and settings.
 
 ## **to Run the App**
+CLICK HERE-
 https://watterbuddy-tanayjaiswal.streamlit.app/
 
 ## **Features**
