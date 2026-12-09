@@ -4,7 +4,7 @@ from datetime import datetime, date, time, timedelta
 import pandas as pd
 
 # ============================================================
-# WATERBUDDY — MULTI-DEVICE EDITION
+# WATERBUDDY — DIRECT START GUEST EDITION
 # ============================================================
 
 BASE = Path(__file__).parent
@@ -163,12 +163,11 @@ def goal_for_today(default_goal):
 
 
 # ============================================================
-# LOGIN / SIGN UP
+# AUTOMATIC GUEST SESSION — NO LOGIN / NO SIGNUP SCREEN
 # ============================================================
 
 for key, default in {
     "user_id": None,
-    "auth_email": "",
     "sb_access_token": None,
     "sb_refresh_token": None,
     "page": "onboarding",
@@ -178,8 +177,7 @@ for key, default in {
     if key not in st.session_state:
         st.session_state[key] = default
 
-
-# Restore the login session after Streamlit reruns.
+# Restore the anonymous cloud session after Streamlit reruns.
 if (
     supabase is not None
     and st.session_state.user_id
@@ -196,14 +194,21 @@ if (
         st.session_state.sb_access_token = None
         st.session_state.sb_refresh_token = None
 
+# Create a guest session automatically when the app opens.
+if supabase is not None and not st.session_state.user_id:
+    try:
+        response = supabase.auth.sign_in_anonymously()
+        user = getattr(response, "user", None)
+        session = getattr(response, "session", None)
 
-def store_auth_session(response, email):
-    session = getattr(response, "session", None)
-    user = getattr(response, "user", None)
+        if not user or not session:
+            st.error(
+                "Could not start a guest session. "
+                "Enable Anonymous Sign-ins in Supabase Authentication settings."
+            )
+            st.stop()
 
-    if session and user:
         st.session_state.user_id = user.id
-        st.session_state.auth_email = email
         st.session_state.sb_access_token = session.access_token
         st.session_state.sb_refresh_token = session.refresh_token
         st.session_state.profile = cloud_profile(user.id)
@@ -211,134 +216,22 @@ def store_auth_session(response, email):
             "dashboard" if st.session_state.profile else "onboarding"
         )
         st.session_state.onboard_step = 0
+        st.rerun()
 
-
-def auth_screen():
-    st.markdown("""
-    <div style='text-align:center'>
-        <div class='brand'>💧 Water<span>Buddy</span></div>
-        <div class='muted'>Your hydration journey, synced across your devices.</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.write("")
-    left, right = st.columns([1.2, 1])
-
-    with left:
-        st.markdown("## Welcome to your WaterBuddy")
-        st.markdown(
-            "Create an account or log in to continue. "
-            "Your profile and water history will be stored in the cloud."
-        )
-
-        st.markdown("""
-        <div class='wb-card'>
-            <div class='eyebrow'>YOUR DATA, YOUR ACCOUNT</div>
-            <b>One account · Multiple devices</b>
-            <div class='muted'>
-                Sign in with the same email and password on your
-                phone, laptop, or another computer.
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-
-        mascot_path = BASE / "1.png"
-        if mascot_path.exists():
-            st.image(str(mascot_path), width=220)
-        else:
-            st.markdown("### 💧 Droppy is ready to help!")
-
-    with right:
-        mode = st.segmented_control(
-            "Account",
-            ["Log in", "Create account"],
-            default="Log in",
-            key="auth_mode"
-        )
-
-        with st.form("auth_form"):
-            email = st.text_input(
-                "Email address",
-                placeholder="you@example.com"
-            ).strip().lower()
-
-            password = st.text_input(
-                "Password",
-                type="password",
-                placeholder="At least 6 characters"
-            )
-
-            submitted = st.form_submit_button(
-                "Continue",
-                use_container_width=True
-            )
-
-        if submitted:
-            if not email or not password:
-                st.error("Enter both your email and password.")
-
-            elif mode == "Create account" and len(password) < 6:
-                st.error("Use a password with at least 6 characters.")
-
-            else:
-                try:
-                    if mode == "Create account":
-                        response = supabase.auth.sign_up({
-                            "email": email,
-                            "password": password
-                        })
-
-                        user = getattr(response, "user", None)
-
-                        if user is None:
-                            st.success(
-                                "Account request submitted. Check your email "
-                                "if confirmation is enabled, then log in."
-                            )
-
-                        elif getattr(response, "session", None) is None:
-                            st.success(
-                                "Account created. Confirm your email, then log in."
-                            )
-
-                        else:
-                            store_auth_session(response, email)
-                            st.rerun()
-
-                    else:
-                        response = supabase.auth.sign_in_with_password({
-                            "email": email,
-                            "password": password
-                        })
-
-                        store_auth_session(response, email)
-                        st.rerun()
-
-                except Exception as e:
-                    st.error(f"Could not complete account action: {e}")
-
-
-# ============================================================
-# CONNECTION CHECK
-# ============================================================
+    except Exception as e:
+        st.error(f"Could not start WaterBuddy: {e}")
+        st.stop()
 
 if supabase is None:
     st.markdown(
         "<div class='brand'>💧 Water<span>Buddy</span></div>",
         unsafe_allow_html=True
     )
-    st.error("Cloud login is not configured yet.")
-    st.markdown(
-        "Add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit secrets, "
-        "then run the setup SQL included in this project."
+    st.error("Cloud storage is not configured.")
+    st.caption(
+        "Add SUPABASE_URL and SUPABASE_ANON_KEY in Streamlit secrets."
     )
     st.stop()
-
-
-if not st.session_state.user_id:
-    auth_screen()
-    st.stop()
-
 
 profile = st.session_state.profile
 
@@ -448,6 +341,9 @@ def dial_selector(label, key, options, default_index=0, unit=""):
 
     return selected
 
+# ============================================================
+# DASHBOARD HELPERS
+# ============================================================
 
 def get_today_total():
     return sum(x["amount_ml"] for x in get_logs(date.today()))
@@ -564,7 +460,7 @@ def nav():
         ("settings", "Settings")
     ]
 
-    cols = st.columns([1, 1, 1, 1, 1, 0.8])
+    cols = st.columns([1, 1, 1, 1, 1])
 
     for col, (key, label) in zip(cols, pages):
         with col:
@@ -575,21 +471,6 @@ def nav():
             ):
                 st.session_state.page = key
                 st.rerun()
-
-    with cols[-1]:
-        if st.button("Log out", use_container_width=True):
-            try:
-                supabase.auth.sign_out()
-            except Exception:
-                pass
-
-            for key in [
-                "user_id", "auth_email", "profile", "page",
-                "onboard_step", "sb_access_token", "sb_refresh_token"
-            ]:
-                st.session_state.pop(key, None)
-
-            st.rerun()
 
 
 # ============================================================
@@ -608,6 +489,7 @@ if st.session_state.page == "onboarding":
     )
 
     # STEP 1 — AGE, GENDER, NAME
+
     if step == 0:
 
         main, side = st.columns([3.2, 1])
@@ -648,8 +530,10 @@ if st.session_state.page == "onboarding":
             )
 
             if st.button("Continue →", use_container_width=True):
+
                 if not name.strip():
                     st.error("Please enter your name.")
+
                 else:
                     profile.update(
                         name=name.strip(),
@@ -674,6 +558,7 @@ if st.session_state.page == "onboarding":
         )
 
     # STEP 2 — WEIGHT
+
     elif step == 1:
 
         main, side = st.columns([3.2, 1])
@@ -712,6 +597,7 @@ if st.session_state.page == "onboarding":
         )
 
     # STEP 3 — HEIGHT
+
     elif step == 2:
 
         main, side = st.columns([3.2, 1])
@@ -750,6 +636,7 @@ if st.session_state.page == "onboarding":
         )
 
     # STEP 4 — DAILY ROUTINE
+
     elif step == 3:
 
         main, side = st.columns([3.2, 1])
@@ -822,6 +709,7 @@ if st.session_state.page == "onboarding":
         )
 
     # STEP 5 — HEALTH CONSIDERATIONS
+
     elif step == 4:
 
         main, side = st.columns([3.2, 1])
@@ -1004,16 +892,13 @@ elif st.session_state.page == "complete":
             "🎉"
         )
 
-
 # ============================================================
 # MAIN APP PAGES
 # ============================================================
 
 else:
 
-    st.caption(
-        f"Signed in as {st.session_state.auth_email} · Cloud sync enabled"
-    )
+    st.caption("Your WaterBuddy guest session · Cloud storage enabled")
 
     nav()
 
