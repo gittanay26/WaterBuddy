@@ -439,7 +439,6 @@ if st.session_state.page == "onboarding":
     list(range(1, 101)),
     int(profile.get("age", 17)) - 1,
     "years"
-)
         )
 
         genders = ["Male", "Female", "Prefer not to say"]
