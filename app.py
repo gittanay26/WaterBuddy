@@ -433,12 +433,13 @@ if st.session_state.page == "onboarding":
             "👋"
         )
 
-        age = st.number_input(
-            "Your age in years",
-            min_value=1,
-            max_value=100,
-            value=int(profile.get("age", 17)),
-            key="onboarding_age"
+        age = show_dial(
+    "YOUR AGE",
+    "age",
+    list(range(1, 101)),
+    int(profile.get("age", 17)) - 1,
+    "years"
+)
         )
 
         genders = ["Male", "Female", "Prefer not to say"]
