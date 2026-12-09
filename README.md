@@ -293,7 +293,6 @@ Project: **Course 2 FA2**
 ### Project Links
 
 - 💧 **Live Application:** [Open WaterBuddy](https://watterbuddy-tanayjaiswal.streamlit.app/)
-- 📖 **Project README:** [View Documentation](https://github.com/gittanay26/WaterBuddy#readme)
 
 ---
 
