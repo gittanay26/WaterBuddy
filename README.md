@@ -1,4 +1,4 @@
-# **WaterBuddy — Droppy Edition 💧**
+# **WaterBuddy 💧**
 
 ## **About the Project**
 
