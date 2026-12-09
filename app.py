@@ -1,25 +1,29 @@
 
 import streamlit as st
+import sqlite3
+import time
+import json
 from pathlib import Path
-from datetime import datetime, date, time, timedelta
+from datetime import datetime, date, time as dt_time, timedelta
 import pandas as pd
 
 # ============================================================
-# WATERBUDDY — DIRECT START VERSION
-# NO LOGIN | NO SIGNUP | NO SUPABASE
+# WATERBUDDY — COMPLETE APP
+# No login | No Supabase | Local SQLite storage
 # ============================================================
 
 BASE = Path(__file__).parent
+DB_FILE = BASE / "waterbuddy.db"
 
 st.set_page_config(
     page_title="WaterBuddy | Your Hydration Journey",
     page_icon="💧",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="collapsed",
 )
 
 # ============================================================
-# DESIGN — AQUA BLUE THEME
+# DESIGN
 # ============================================================
 
 st.markdown("""
@@ -28,198 +32,290 @@ st.markdown("""
 
 .stApp {
     background: linear-gradient(135deg,#f7fcff 0%,#e8f5ff 52%,#e4f7fc 100%);
-    color: #183d68;
+    color:#183d68;
 }
-
 .block-container {
-    max-width: 1180px;
-    padding-top: 24px;
-    padding-bottom: 48px;
+    max-width:1180px;
+    padding-top:24px;
+    padding-bottom:48px;
 }
-
-html, body, [class*="css"] {
-    font-family: 'DM Sans', sans-serif;
+html,body,[class*="css"] {
+    font-family:'DM Sans',sans-serif;
 }
-
-h1, h2, h3 {
-    font-family: 'Manrope', sans-serif;
-    color: #164579 !important;
-    letter-spacing: -.025em;
+h1,h2,h3 {
+    font-family:'Manrope',sans-serif;
+    color:#164579!important;
+    letter-spacing:-.025em;
 }
-
-p, label, .stMarkdown {
-    color: #526f91;
+p,label,.stMarkdown {
+    color:#526f91;
 }
-
-div.stButton > button,
-div.stFormSubmitButton > button {
-    background: linear-gradient(90deg,#08b9d0,#367fe9);
-    color: white;
-    border: 0;
-    border-radius: 13px;
-    min-height: 44px;
-    font-weight: 800;
-    transition: .2s;
+div.stButton>button,div.stFormSubmitButton>button {
+    background:linear-gradient(90deg,#08b9d0,#367fe9);
+    color:white;
+    border:0;
+    border-radius:13px;
+    min-height:44px;
+    font-weight:800;
+    transition:.2s;
 }
-
-div.stButton > button:hover,
-div.stFormSubmitButton > button:hover {
-    color: white;
-    border: 0;
-    transform: translateY(-2px);
+div.stButton>button:hover,div.stFormSubmitButton>button:hover {
+    color:white;
+    border:0;
+    transform:translateY(-2px);
 }
-
 div[data-baseweb="input"] input,
-div[data-baseweb="select"] > div,
+div[data-baseweb="select"]>div,
 div[data-baseweb="textarea"] textarea {
-    background: #fff !important;
-    color: #183d68 !important;
-    border: 1px solid #c8e4ff !important;
-    border-radius: 12px !important;
+    background:#fff!important;
+    color:#183d68!important;
+    border:1px solid #c8e4ff!important;
+    border-radius:12px!important;
 }
-
 div[data-testid="stMetric"] {
-    background: rgba(255,255,255,.88);
-    border: 1px solid #cce5ff;
-    border-radius: 18px;
-    padding: 16px;
-    box-shadow: 0 5px 20px #b9dff322;
+    background:rgba(255,255,255,.88);
+    border:1px solid #cce5ff;
+    border-radius:18px;
+    padding:16px;
+    box-shadow:0 5px 20px #b9dff322;
 }
-
 div[data-testid="stMetricLabel"] {
-    color: #6482a1;
+    color:#6482a1;
 }
-
 div[data-testid="stMetricValue"] {
-    color: #164579;
+    color:#164579;
 }
-
-.fact-card, .wb-card, .dial-wrap {
-    background: rgba(255,255,255,.9);
-    border: 1px solid #cce5ff;
-    border-radius: 20px;
-    padding: 20px 22px;
-    margin: 12px 0 18px;
-    box-shadow: 0 5px 20px #b9dff322;
+.fact-card,.wb-card,.dial-wrap {
+    background:rgba(255,255,255,.9);
+    border:1px solid #cce5ff;
+    border-radius:20px;
+    padding:20px 22px;
+    margin:12px 0 18px;
+    box-shadow:0 5px 20px #b9dff322;
 }
-
-.fact-heading, .eyebrow {
-    color: #0799b7;
-    font-weight: 800;
-    font-size: 12px;
-    letter-spacing: 1.5px;
+.fact-heading,.eyebrow {
+    color:#0799b7;
+    font-weight:800;
+    font-size:12px;
+    letter-spacing:1.5px;
 }
-
 .fact-title {
-    color: #174b7d;
-    font-size: 19px;
-    font-weight: 800;
-    margin-top: 7px;
+    color:#174b7d;
+    font-size:19px;
+    font-weight:800;
+    margin-top:7px;
 }
-
-.fact-body, .muted {
-    color: #536f8e;
-    line-height: 1.55;
+.fact-body,.muted {
+    color:#536f8e;
+    line-height:1.55;
 }
-
 .dial-label {
-    color: #527393;
-    font-size: 13px;
-    letter-spacing: 2px;
-    font-weight: 800;
+    color:#527393;
+    font-size:13px;
+    letter-spacing:2px;
+    font-weight:800;
 }
-
 .dial-number {
-    color: #a8bfd7;
-    font-size: 20px;
-    line-height: 1.8;
+    color:#a8bfd7;
+    font-size:20px;
+    line-height:1.8;
 }
-
 .dial-selected {
-    color: #087fb9;
-    font-size: 36px;
-    font-weight: 800;
-    line-height: 1.5;
+    color:#087fb9;
+    font-size:36px;
+    font-weight:800;
+    line-height:1.5;
 }
-
 .dial-unit {
-    font-size: 14px;
-    color: #6c8cae;
-    font-weight: 600;
+    font-size:14px;
+    color:#6c8cae;
+    font-weight:600;
 }
-
 .brand {
-    font-family: 'Manrope', sans-serif;
-    font-size: 2.1rem;
-    font-weight: 800;
-    color: #164579;
+    font-family:'Manrope',sans-serif;
+    font-size:2.1rem;
+    font-weight:800;
+    color:#164579;
 }
-
 .brand span {
-    color: #08aeca;
+    color:#08aeca;
 }
-
-div[data-testid="stProgressBar"] > div > div {
-    background: linear-gradient(90deg,#08b9d0,#367fe9);
+div[data-testid="stProgressBar"]>div>div {
+    background:linear-gradient(90deg,#08b9d0,#367fe9);
 }
-
 hr {
-    border-color: #cce5ff;
+    border-color:#cce5ff;
 }
-
 footer {
-    visibility: hidden;
+    visibility:hidden;
 }
 </style>
 """, unsafe_allow_html=True)
 
 
 # ============================================================
-# SESSION STATE — LOCAL APP DATA
+# DATABASE
+# ============================================================
+
+def db():
+    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as c:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS profile (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                data TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS water_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                amount_ml INTEGER NOT NULL,
+                logged_at TEXT NOT NULL,
+                log_date TEXT NOT NULL
+            )
+        """)
+
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS daily_goals (
+                log_date TEXT PRIMARY KEY,
+                goal_ml INTEGER NOT NULL
+            )
+        """)
+        c.commit()
+
+
+def save_profile(data):
+    now = datetime.now().isoformat(timespec="seconds")
+    payload = json.dumps(data, ensure_ascii=False)
+
+    with db() as c:
+        c.execute("""
+            INSERT INTO profile(id,data,created_at,updated_at)
+            VALUES(1,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET
+            data=excluded.data,
+            updated_at=excluded.updated_at
+        """, (payload, now, now))
+        c.commit()
+
+
+def load_profile():
+    with db() as c:
+        row = c.execute(
+            "SELECT data FROM profile WHERE id=1"
+        ).fetchone()
+
+    return json.loads(row["data"]) if row else {}
+
+
+def add_water(amount):
+    now = datetime.now()
+
+    with db() as c:
+        c.execute("""
+            INSERT INTO water_logs(amount_ml,logged_at,log_date)
+            VALUES(?,?,?)
+        """, (
+            int(amount),
+            now.isoformat(timespec="seconds"),
+            now.date().isoformat()
+        ))
+        c.commit()
+
+
+def get_logs(day=None):
+    with db() as c:
+        if day:
+            rows = c.execute("""
+                SELECT * FROM water_logs
+                WHERE log_date=?
+                ORDER BY logged_at DESC
+            """, (day.isoformat(),)).fetchall()
+        else:
+            rows = c.execute("""
+                SELECT * FROM water_logs
+                ORDER BY logged_at DESC
+            """).fetchall()
+
+    return [dict(r) for r in rows]
+
+
+def remove_log(log_id):
+    with db() as c:
+        c.execute(
+            "DELETE FROM water_logs WHERE id=?",
+            (int(log_id),)
+        )
+        c.commit()
+
+
+def set_goal_for_today(goal):
+    with db() as c:
+        c.execute("""
+            INSERT INTO daily_goals(log_date,goal_ml)
+            VALUES(?,?)
+            ON CONFLICT(log_date)
+            DO UPDATE SET goal_ml=excluded.goal_ml
+        """, (date.today().isoformat(), int(goal)))
+        c.commit()
+
+
+def goal_for_today(default_goal):
+    with db() as c:
+        row = c.execute("""
+            SELECT goal_ml FROM daily_goals
+            WHERE log_date=?
+        """, (date.today().isoformat(),)).fetchone()
+
+    return int(row["goal_ml"]) if row else int(default_goal)
+
+
+init_db()
+
+
+# ============================================================
+# SESSION STATE
 # ============================================================
 
 defaults = {
     "page": "onboarding",
     "onboard_step": 0,
-    "profile": {},
-    "water_logs": [],
-    "dial_age": 17,
-    "dial_gender": 2,
-    "dial_weight": 30,
-    "dial_height": 60
+    "profile": load_profile(),
+    "goal_animation_done": False,
 }
 
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+for k, v in defaults.items():
+    if k not in st.session_state:
+        st.session_state[k] = v
 
 profile = st.session_state.profile
 
+# If a profile already exists, open the dashboard.
+if profile and st.session_state.page == "onboarding":
+    st.session_state.page = "dashboard"
+
 
 # ============================================================
-# GENERAL HELPERS
+# HELPERS
 # ============================================================
-
-def header(subtitle="Every drop has a purpose. Every sip makes a difference."):
-
-    st.markdown(f"""
-    <div style='text-align:center'>
-        <div class='brand'>💧 Water<span>Buddy</span></div>
-        <div class='muted'>{subtitle}</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.write("")
-
 
 def mascot(image_name, message=None, mood_emoji="💧"):
-
-    path = BASE / image_name if image_name else None
-
-    left, right = st.columns([1, 3.2], vertical_alignment="center")
+    path = BASE / image_name
+    left, right = st.columns(
+        [1, 3.2],
+        vertical_alignment="center"
+    )
 
     with left:
-        if path and path.exists():
+        if path.exists():
             st.image(str(path), use_container_width=True)
         else:
             st.markdown(
@@ -240,7 +336,6 @@ def mascot(image_name, message=None, mood_emoji="💧"):
 
 
 def show_fact(title, body):
-
     st.markdown(f"""
     <div class="fact-card">
         <div class="fact-heading">✨ A LITTLE HYDRATION NOTE</div>
@@ -250,18 +345,30 @@ def show_fact(title, body):
     """, unsafe_allow_html=True)
 
 
-def dial_selector(label, key, options, default_index=0, unit=""):
+def header(subtitle="Every drop has a purpose. Every sip makes a difference."):
+    st.markdown(f"""
+    <div style="text-align:center">
+        <div class="brand">💧 Water<span>Buddy</span></div>
+        <div class="muted">{subtitle}</div>
+    </div>
+    """, unsafe_allow_html=True)
+    st.write("")
 
+
+def dial_selector(label, key, options, default_index=0, unit=""):
     state_key = "dial_" + key
 
     if state_key not in st.session_state:
         st.session_state[state_key] = default_index
 
-    idx = max(0, min(int(st.session_state[state_key]), len(options) - 1))
+    idx = max(
+        0,
+        min(int(st.session_state[state_key]), len(options)-1)
+    )
 
     selected = options[idx]
-    above = options[idx - 1] if idx > 0 else ""
-    below = options[idx + 1] if idx < len(options) - 1 else ""
+    above = options[idx-1] if idx > 0 else ""
+    below = options[idx+1] if idx < len(options)-1 else ""
 
     st.markdown(f"""
     <div class="dial-wrap" style="text-align:center">
@@ -279,7 +386,7 @@ def dial_selector(label, key, options, default_index=0, unit=""):
     with a:
         prev = st.button(
             "↑",
-            key=key + "_prev",
+            key=key+"_prev",
             disabled=idx == 0,
             use_container_width=True
         )
@@ -290,108 +397,65 @@ def dial_selector(label, key, options, default_index=0, unit=""):
     with c:
         nxt = st.button(
             "↓",
-            key=key + "_next",
-            disabled=idx == len(options) - 1,
+            key=key+"_next",
+            disabled=idx == len(options)-1,
             use_container_width=True
         )
 
     if prev:
-        st.session_state[state_key] = idx - 1
+        st.session_state[state_key] = idx-1
         st.rerun()
 
     if nxt:
-        st.session_state[state_key] = idx + 1
+        st.session_state[state_key] = idx+1
         st.rerun()
 
     return selected
 
 
-# ============================================================
-# WATER TRACKING HELPERS
-# ============================================================
-
-def get_logs(day=None):
-
-    rows = st.session_state.water_logs
-
-    if day:
-        rows = [
-            row for row in rows
-            if row["log_date"] == day.isoformat()
-        ]
-
-    return sorted(
-        rows,
-        key=lambda x: x["logged_at"],
-        reverse=True
-    )
-
-
-def add_water(amount):
-
-    st.session_state.water_logs.append({
-        "id": len(st.session_state.water_logs) + 1,
-        "amount_ml": int(amount),
-        "logged_at": datetime.now().astimezone().isoformat(),
-        "log_date": date.today().isoformat()
-    })
-
-
-def remove_log(log_id):
-
-    st.session_state.water_logs = [
-        row for row in st.session_state.water_logs
-        if row["id"] != log_id
-    ]
-
-
 def get_today_total():
-
     return sum(
-        row["amount_ml"]
-        for row in get_logs(date.today())
+        x["amount_ml"] for x in get_logs(date.today())
     )
 
 
 def streak_count():
-
     days = {
-        date.fromisoformat(row["log_date"])
-        for row in get_logs()
+        date.fromisoformat(x["log_date"])
+        for x in get_logs()
     }
 
     check = (
         date.today()
         if date.today() in days
-        else date.today() - timedelta(days=1)
+        else date.today()-timedelta(days=1)
     )
 
-    count = 0
+    n = 0
 
     while check in days:
-        count += 1
+        n += 1
         check -= timedelta(days=1)
 
-    return count
+    return n
 
 
 def current_mascot_state(total, goal):
-
     if total >= goal:
         return (
             "5.png",
-            "You did it! Today's tracking goal is complete. Great work!",
+            "You did it! Today's tracking goal is complete!",
             "🎉"
         )
 
-    if total >= goal * .75:
+    if total >= goal*.75:
         return (
             "5.png",
             "You're getting close. Keep your routine comfortable!",
             "🌟"
         )
 
-    if total >= goal * .5:
+    if total >= goal*.5:
         return (
             "6.png",
             "Halfway there! Every logged sip counts.",
@@ -413,12 +477,10 @@ def current_mascot_state(total, goal):
 
 
 def progress_bottle(pct):
-
     pct = max(0, min(100, int(pct)))
 
     st.markdown(f"""
     <div class="wb-card" style="display:flex;align-items:center;gap:24px">
-
         <div style="
             width:82px;height:155px;
             border:4px solid #54cfe1;
@@ -430,13 +492,6 @@ def progress_bottle(pct):
                 position:absolute;bottom:0;left:0;
                 width:100%;height:{pct}%;
                 background:linear-gradient(0deg,#1689c9,#43dce7)">
-            </div>
-
-            <div style="
-                position:absolute;top:-12px;left:22px;
-                width:30px;height:15px;
-                border:4px solid #54cfe1;
-                border-radius:7px 7px 0 0;background:#fff">
             </div>
 
             <div style="
@@ -459,12 +514,7 @@ def progress_bottle(pct):
     """, unsafe_allow_html=True)
 
 
-# ============================================================
-# NAVIGATION
-# ============================================================
-
 def nav():
-
     pages = [
         ("dashboard", "Home"),
         ("add", "Add Water"),
@@ -476,9 +526,7 @@ def nav():
     cols = st.columns(5)
 
     for col, (key, label) in zip(cols, pages):
-
         with col:
-
             if st.button(
                 label,
                 use_container_width=True,
@@ -493,30 +541,31 @@ def nav():
 
 
 # ============================================================
-# SIX-STEP ONBOARDING
+# HEADER
 # ============================================================
 
 header()
+
+
+# ============================================================
+# SIX-STEP ONBOARDING
+# ============================================================
 
 if st.session_state.page == "onboarding":
 
     step = st.session_state.onboard_step
 
     st.progress(
-        (step + 1) / 6,
-        text=f"Your profile · Step {step + 1} of 6"
+        (step+1)/6,
+        text=f"Your profile · Step {step+1} of 6"
     )
 
-    # --------------------------------------------------------
     # STEP 1 — AGE, GENDER, NAME
-    # --------------------------------------------------------
-
     if step == 0:
 
         main, side = st.columns([3.2, 1])
 
         with main:
-
             st.header("Let's get to know you")
             st.subheader("First, how old are you?")
 
@@ -555,24 +604,19 @@ if st.session_state.page == "onboarding":
             )
 
             if st.button("Continue →", use_container_width=True):
-
                 if not name.strip():
                     st.error("Please enter your name.")
-
                 else:
-
                     profile.update(
                         name=name.strip(),
                         age=age,
                         gender=gender
                     )
-
                     st.session_state.profile = profile
                     st.session_state.onboard_step = 1
                     st.rerun()
 
         with side:
-
             mascot(
                 "1.png",
                 "Hi! I'm Droppy. Let's set up your WaterBuddy profile."
@@ -580,20 +624,15 @@ if st.session_state.page == "onboarding":
 
         show_fact(
             "Every person is different",
-            "Your profile helps personalise the app experience. "
-            "It does not diagnose or calculate medical needs."
+            "Your profile helps personalise the app experience."
         )
 
-    # --------------------------------------------------------
     # STEP 2 — WEIGHT
-    # --------------------------------------------------------
-
     elif step == 1:
 
         main, side = st.columns([3.2, 1])
 
         with main:
-
             st.header("Your current weight")
 
             weight = dial_selector(
@@ -607,42 +646,31 @@ if st.session_state.page == "onboarding":
             a, b = st.columns(2)
 
             with a:
-
                 if st.button("← Back", use_container_width=True):
                     st.session_state.onboard_step = 0
                     st.rerun()
 
             with b:
-
                 if st.button("Continue →", use_container_width=True):
-
                     profile["weight"] = weight
                     st.session_state.profile = profile
                     st.session_state.onboard_step = 2
                     st.rerun()
 
         with side:
-
-            mascot(
-                "6.png",
-                "Thanks! Let's add the next profile detail."
-            )
+            mascot("6.png", "Thanks! Let's add the next profile detail.")
 
         show_fact(
             "Your body needs water",
             "Water supports normal body functions. Individual needs vary."
         )
 
-    # --------------------------------------------------------
     # STEP 3 — HEIGHT
-    # --------------------------------------------------------
-
     elif step == 2:
 
         main, side = st.columns([3.2, 1])
 
         with main:
-
             st.header("Your current height")
 
             height = dial_selector(
@@ -656,52 +684,41 @@ if st.session_state.page == "onboarding":
             a, b = st.columns(2)
 
             with a:
-
                 if st.button("← Back", use_container_width=True):
                     st.session_state.onboard_step = 1
                     st.rerun()
 
             with b:
-
                 if st.button("Continue →", use_container_width=True):
-
                     profile["height"] = height
                     st.session_state.profile = profile
                     st.session_state.onboard_step = 3
                     st.rerun()
 
         with side:
-
-            mascot(
-                "2.png",
-                "You're doing great. Just a few more details."
-            )
+            mascot("2.png", "You're doing great. Just a few more details.")
 
         show_fact(
             "Hydration supports your body",
             "Water helps regulate body temperature and supports normal circulation."
         )
 
-    # --------------------------------------------------------
     # STEP 4 — DAILY ROUTINE
-    # --------------------------------------------------------
-
     elif step == 3:
 
         main, side = st.columns([3.2, 1])
 
         with main:
-
             st.header("Your daily routine")
 
             wake = st.time_input(
                 "What time do you usually wake up?",
-                value=time(7, 0)
+                value=dt_time(7, 0)
             )
 
             bedtime = st.time_input(
                 "What time do you usually sleep?",
-                value=time(22, 0)
+                value=dt_time(22, 0)
             )
 
             activity = st.selectbox(
@@ -730,28 +747,23 @@ if st.session_state.page == "onboarding":
             a, b = st.columns(2)
 
             with a:
-
                 if st.button("← Back", use_container_width=True):
                     st.session_state.onboard_step = 2
                     st.rerun()
 
             with b:
-
                 if st.button("Continue →", use_container_width=True):
-
                     profile.update(
                         wake=str(wake),
                         bedtime=str(bedtime),
                         activity=activity,
                         routine=routine
                     )
-
                     st.session_state.profile = profile
                     st.session_state.onboard_step = 4
                     st.rerun()
 
         with side:
-
             mascot(
                 "4.png",
                 "Your routine helps you organise your own reminders."
@@ -762,22 +774,13 @@ if st.session_state.page == "onboarding":
             "Your routine and activity can influence your hydration habits."
         )
 
-    # --------------------------------------------------------
-    # STEP 5 — HEALTH CONSIDERATIONS
-    # --------------------------------------------------------
-
+    # STEP 5 — HEALTH
     elif step == 4:
 
         main, side = st.columns([3.2, 1])
 
         with main:
-
             st.header("Health considerations")
-
-            st.caption(
-                "Optional. Avoid entering sensitive medical details "
-                "into a school demonstration app."
-            )
 
             health = st.selectbox(
                 "Would you like to mention a health consideration?",
@@ -799,42 +802,31 @@ if st.session_state.page == "onboarding":
             a, b = st.columns(2)
 
             with a:
-
                 if st.button("← Back", use_container_width=True):
                     st.session_state.onboard_step = 3
                     st.rerun()
 
             with b:
-
                 if st.button("Continue →", use_container_width=True):
-
                     profile["health"] = health
                     st.session_state.profile = profile
                     st.session_state.onboard_step = 5
                     st.rerun()
 
         with side:
-
-            mascot(
-                "3.png",
-                "Your wellbeing comes first."
-            )
+            mascot("3.png", "Your wellbeing comes first.")
 
         show_fact(
             "Listen to your body's needs",
             "Some health circumstances require individual hydration guidance."
         )
 
-    # --------------------------------------------------------
     # STEP 6 — HYDRATION HABITS
-    # --------------------------------------------------------
-
     elif step == 5:
 
         main, side = st.columns([3.2, 1])
 
         with main:
-
             st.header("Your hydration habits")
 
             habit = st.selectbox(
@@ -862,12 +854,13 @@ if st.session_state.page == "onboarding":
                 ]
             )
 
-            st.markdown("#### Set your tracking goal")
+            st.markdown("#### Your daily tracking target")
 
             st.caption(
-                "Choose a goal recommended by your parent/guardian "
-                "or healthcare professional. WaterBuddy does not "
-                "calculate medical fluid requirements."
+                "WaterBuddy can show a general tracking target, "
+                "but it cannot calculate medical fluid requirements. "
+                "For a personal target, follow guidance from a "
+                "parent/guardian or healthcare professional."
             )
 
             goal = st.number_input(
@@ -881,15 +874,12 @@ if st.session_state.page == "onboarding":
             a, b = st.columns(2)
 
             with a:
-
                 if st.button("← Back", use_container_width=True):
                     st.session_state.onboard_step = 4
                     st.rerun()
 
             with b:
-
-                if st.button("Complete Profile →", use_container_width=True):
-
+                if st.button("SHOW MY DAILY WATER GOAL →", use_container_width=True):
                     profile.update(
                         habit=habit,
                         reminders=reminders,
@@ -897,15 +887,19 @@ if st.session_state.page == "onboarding":
                         goal=int(goal)
                     )
 
+                    save_profile(profile)
                     st.session_state.profile = profile
-                    st.session_state.page = "complete"
+
+                    set_goal_for_today(int(goal))
+
+                    st.session_state.goal_animation_done = False
+                    st.session_state.page = "goal_reveal"
                     st.rerun()
 
         with side:
-
             mascot(
                 "5.png",
-                "Almost there! Let's get your dashboard ready."
+                "Almost there! Let's reveal your daily tracking goal."
             )
 
         show_fact(
@@ -915,59 +909,140 @@ if st.session_state.page == "onboarding":
 
 
 # ============================================================
-# PROFILE COMPLETE
+# GOAL REVEAL PAGE — 5 SECOND ANIMATION
 # ============================================================
 
-elif st.session_state.page == "complete":
+elif st.session_state.page == "goal_reveal":
 
-    st.progress(1.0, text="Profile complete")
+    goal = int(profile.get("goal", 2000))
 
-    left, right = st.columns([3, 1])
+    st.markdown("""
+    <div style="text-align:center;padding:25px 0 10px">
+        <div style="
+            color:#0799b7;
+            font-size:14px;
+            font-weight:800;
+            letter-spacing:3px">
+            WATERBUDDY GOAL REVEAL
+        </div>
+        <h1 style="font-size:36px">Your daily water goal 💧</h1>
+        <p style="color:#6482a1">
+            Let's reveal your tracking target!
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    with left:
+    mascot(
+        "5.png",
+        "Are you ready? Let's discover your goal!",
+        "✨"
+    )
 
-        st.title(f"You're all set, {profile.get('name', '')}! 💧")
-        st.success("Your WaterBuddy profile is ready.")
+    st.write("")
 
-        st.markdown("### Your profile summary")
+    number_placeholder = st.empty()
+    progress_placeholder = st.empty()
 
-        for label, key in [
-            ("Age", "age"),
-            ("Gender", "gender"),
-            ("Weight", "weight"),
-            ("Height", "height"),
-            ("Wake-up", "wake"),
-            ("Bedtime", "bedtime"),
-            ("Activity", "activity"),
-            ("Daily routine", "routine"),
-            ("Health", "health"),
-            ("Hydration habit", "habit"),
-            ("Daily tracking goal", "goal")
-        ]:
+    duration = 5.0
+    start_time = time.monotonic()
 
-            if key in profile:
+    while True:
+        elapsed = time.monotonic() - start_time
+        progress = min(elapsed / duration, 1.0)
 
-                suffix = (
-                    " kg" if key == "weight"
-                    else " cm" if key == "height"
-                    else " ml" if key == "goal"
-                    else ""
-                )
+        current_value = max(1, int(goal * progress))
 
-                st.write(f"**{label}:** {profile[key]}{suffix}")
+        number_placeholder.markdown(f"""
+        <div style="
+            text-align:center;
+            background:rgba(255,255,255,.92);
+            border:1px solid #cce5ff;
+            border-radius:24px;
+            padding:35px 15px;
+            box-shadow:0 5px 25px #b9dff322">
 
-        if st.button("Open my dashboard →", use_container_width=True):
+            <div style="
+                color:#6482a1;
+                font-size:14px;
+                font-weight:800;
+                letter-spacing:2px">
+                YOUR DAILY GOAL
+            </div>
 
-            st.session_state.page = "dashboard"
-            st.rerun()
+            <div style="
+                font-size:clamp(48px,8vw,76px);
+                font-weight:900;
+                color:#087fb9;
+                line-height:1.4">
+                {current_value:,}
+                <span style="font-size:25px">ml</span>
+            </div>
 
-    with right:
+            <div style="color:#6482a1">
+                Calculating your tracking target...
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
-        mascot(
-            "5.png",
-            "Welcome to WaterBuddy! Let's begin your hydration journey.",
-            "🎉"
-        )
+        progress_placeholder.progress(progress)
+
+        if progress >= 1.0:
+            break
+
+        time.sleep(0.04)
+
+    # FINAL REVEAL
+
+    number_placeholder.markdown(f"""
+    <div style="
+        text-align:center;
+        background:linear-gradient(135deg,#ffffff,#e3f8ff);
+        border:2px solid #69d6e8;
+        border-radius:24px;
+        padding:35px 15px;
+        box-shadow:0 8px 30px #9bddec55">
+
+        <div style="
+            color:#0799b7;
+            font-size:14px;
+            font-weight:800;
+            letter-spacing:2px">
+            YOUR DAILY WATER GOAL
+        </div>
+
+        <div style="
+            font-size:clamp(48px,8vw,76px);
+            font-weight:900;
+            color:#087fb9">
+            {goal:,}
+            <span style="font-size:25px">ml</span>
+        </div>
+
+        <div style="
+            color:#159b76;
+            font-weight:800;
+            font-size:17px">
+            🎉 GOAL REVEALED!
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    progress_placeholder.progress(1.0)
+
+    mascot(
+        "5.png",
+        f"Your tracking target is {goal:,} ml! Let's get started!",
+        "🎉"
+    )
+
+    st.write("")
+
+    if st.button(
+        "💧 START TRACKING →",
+        use_container_width=True
+    ):
+        st.session_state.page = "dashboard"
+        st.rerun()
 
 
 # ============================================================
@@ -978,15 +1053,12 @@ else:
 
     nav()
 
-    goal = int(profile.get("goal", 2000))
+    goal = goal_for_today(profile.get("goal", 2000))
     total = get_today_total()
-    pct = round(total / goal * 100) if goal else 0
+    pct = round(total/goal*100) if goal else 0
     streak = streak_count()
 
-    # --------------------------------------------------------
     # DASHBOARD
-    # --------------------------------------------------------
-
     if st.session_state.page == "dashboard":
 
         st.title(f"Good morning, {profile.get('name', 'there')}!")
@@ -1003,7 +1075,6 @@ else:
         progress_bottle(pct)
 
         if total >= goal:
-
             st.success(
                 "🎉 Daily tracking goal completed! "
                 "Droppy is celebrating your consistency."
@@ -1014,14 +1085,11 @@ else:
         cols = st.columns(4)
 
         for col, amount in zip(cols, [150, 250, 350, 500]):
-
             with col:
-
                 if st.button(
                     f"+ {amount} ml",
                     use_container_width=True
                 ):
-
                     add_water(amount)
                     st.rerun()
 
@@ -1035,35 +1103,30 @@ else:
         today = get_logs(date.today())
 
         if today:
-
             for row in today[:6]:
-
                 when = datetime.fromisoformat(
                     row["logged_at"]
                 ).strftime("%I:%M %p")
 
                 st.markdown(f"""
-                <div class='wb-card' style='padding:13px 18px'>
+                <div class="wb-card" style="padding:13px 18px">
                     <b>💧 {row['amount_ml']} ml</b>
-                    <span style='float:right;color:#7895b1'>{when}</span>
+                    <span style="float:right;color:#7895b1">
+                        {when}
+                    </span>
                 </div>
                 """, unsafe_allow_html=True)
-
         else:
-
             st.info("No entries yet. Add your first drink when you're ready.")
 
         st.markdown("### Your day")
 
         st.write(
-            f"Wake-up: **{profile.get('wake', 'Not set')}** · "
-            f"Bedtime: **{profile.get('bedtime', 'Not set')}**"
+            f"Wake-up: **{profile.get('wake','Not set')}** · "
+            f"Bedtime: **{profile.get('bedtime','Not set')}**"
         )
 
-    # --------------------------------------------------------
     # ADD WATER
-    # --------------------------------------------------------
-
     elif st.session_state.page == "add":
 
         st.title("Add water")
@@ -1090,7 +1153,6 @@ else:
             )
 
         if submitted:
-
             add_water(int(amount))
             st.success(f"Added {int(amount)} ml.")
             st.rerun()
@@ -1100,22 +1162,16 @@ else:
         cols = st.columns(4)
 
         for col, n in zip(cols, [150, 250, 350, 500]):
-
             with col:
-
                 if st.button(
                     f"+ {n} ml",
                     key=f"addpage{n}",
                     use_container_width=True
                 ):
-
                     add_water(n)
                     st.rerun()
 
-    # --------------------------------------------------------
     # HISTORY
-    # --------------------------------------------------------
-
     elif st.session_state.page == "history":
 
         st.title("Your water history")
@@ -1123,16 +1179,19 @@ else:
         rows = get_logs()
 
         if rows:
-
             df = pd.DataFrame(rows)
 
-            df["Date"] = pd.to_datetime(df["log_date"]).dt.date
+            df["Date"] = pd.to_datetime(
+                df["log_date"]
+            ).dt.date
 
             df["Time"] = df["logged_at"].apply(
                 lambda x: datetime.fromisoformat(x).strftime("%I:%M %p")
             )
 
-            df = df.rename(columns={"amount_ml": "Amount (ml)"})
+            df = df.rename(
+                columns={"amount_ml": "Amount (ml)"}
+            )
 
             st.dataframe(
                 df[["Date", "Time", "Amount (ml)"]],
@@ -1150,8 +1209,8 @@ else:
 
             opts = {
                 f"{r['log_date']} · "
-                f"{datetime.fromisoformat(r['logged_at']).strftime('%I:%M %p')} · "
-                f"{r['amount_ml']} ml · #{r['id']}": r["id"]
+                f"{datetime.fromisoformat(r['logged_at']).strftime('%I:%M %p')} "
+                f"· {r['amount_ml']} ml · #{r['id']}": r["id"]
                 for r in rows
             }
 
@@ -1161,19 +1220,14 @@ else:
             )
 
             if st.button("Delete selected entry"):
-
                 remove_log(opts[choice])
                 st.success("Entry deleted.")
                 st.rerun()
 
         else:
-
             st.info("Your water entries will appear here.")
 
-    # --------------------------------------------------------
     # ACHIEVEMENTS
-    # --------------------------------------------------------
-
     elif st.session_state.page == "achievements":
 
         st.title("Your achievements")
@@ -1181,38 +1235,33 @@ else:
         rows = get_logs()
 
         badges = [
-            ("🌱", "First drop", len(rows) >= 1, "Log your first water entry"),
-            ("💧", "10 entries", len(rows) >= 10, "Record 10 water entries"),
-            ("🔥", "3-day streak", streak >= 3, "Log water on 3 consecutive days"),
-            ("🏅", "7-day streak", streak >= 7, "Log water on 7 consecutive days"),
-            ("🎯", "Goal completed", total >= goal, "Reach your tracking goal today"),
+            ("🌱", "First drop", len(rows)>=1, "Log your first water entry"),
+            ("💧", "10 entries", len(rows)>=10, "Record 10 water entries"),
+            ("🔥", "3-day streak", streak>=3, "Log water on 3 consecutive days"),
+            ("🏅", "7-day streak", streak>=7, "Log water on 7 consecutive days"),
+            ("🎯", "Goal completed", total>=goal, "Reach your tracking goal today"),
         ]
 
         cols = st.columns(2)
 
         for i, (icon, title, unlocked, desc) in enumerate(badges):
-
-            with cols[i % 2]:
-
+            with cols[i%2]:
                 colour = "#e7fbf5" if unlocked else "#ffffff"
 
                 st.markdown(f"""
-                <div class='wb-card' style='background:{colour}'>
-                    <div style='font-size:2rem'>{icon}</div>
+                <div class="wb-card" style="background:{colour}">
+                    <div style="font-size:2rem">{icon}</div>
                     <b>{title}</b>
-                    <div class='muted'>{desc}</div>
-                    <p style='color:#0799a8;font-weight:800'>
-                        {'UNLOCKED' if unlocked else 'LOCKED'}
+                    <div class="muted">{desc}</div>
+                    <p style="color:#0799a8;font-weight:800">
+                        {"UNLOCKED" if unlocked else "LOCKED"}
                     </p>
                 </div>
                 """, unsafe_allow_html=True)
 
         st.metric("Current streak", f"{streak} days")
 
-    # --------------------------------------------------------
     # SETTINGS
-    # --------------------------------------------------------
-
     elif st.session_state.page == "settings":
 
         st.title("Settings")
@@ -1235,44 +1284,6 @@ else:
                 value=profile.get("name", "")
             )
 
-            age = st.text_input(
-                "Age",
-                value=str(profile.get("age", ""))
-            )
-
-            gender_options = [
-                "Male",
-                "Female",
-                "Prefer not to say"
-            ]
-
-            saved_gender = profile.get("gender", "Prefer not to say")
-
-            gender = st.selectbox(
-                "Gender",
-                gender_options,
-                index=(
-                    gender_options.index(saved_gender)
-                    if saved_gender in gender_options else 2
-                )
-            )
-
-            weight = st.number_input(
-                "Weight (kg)",
-                min_value=20,
-                max_value=200,
-                value=int(profile.get("weight", 50)),
-                step=1
-            )
-
-            height = st.number_input(
-                "Height (cm)",
-                min_value=100,
-                max_value=220,
-                value=int(profile.get("height", 160)),
-                step=1
-            )
-
             new_goal = st.number_input(
                 "Daily tracking goal (ml)",
                 min_value=250,
@@ -1281,11 +1292,11 @@ else:
                 step=250
             )
 
-            wake_default = time.fromisoformat(
+            wake_default = dt_time.fromisoformat(
                 profile.get("wake", "07:00")
             )
 
-            bed_default = time.fromisoformat(
+            bed_default = dt_time.fromisoformat(
                 profile.get("bedtime", "22:00")
             )
 
@@ -1328,13 +1339,8 @@ else:
             )
 
         if saved:
-
             profile.update(
                 name=name.strip() or profile.get("name", ""),
-                age=age,
-                gender=gender,
-                weight=int(weight),
-                height=int(height),
                 goal=int(new_goal),
                 wake=str(wake),
                 bedtime=str(bed),
@@ -1342,6 +1348,8 @@ else:
                 interval=interval
             )
 
+            save_profile(profile)
+            set_goal_for_today(int(new_goal))
             st.session_state.profile = profile
 
             st.success("Settings saved.")
@@ -1352,8 +1360,8 @@ else:
             st.markdown("### Reminder schedule")
 
             st.caption(
-                "Displayed while the app is open. It does not send "
-                "notifications when the app is closed."
+                "Displayed while the app is open. "
+                "It does not send notifications when the app is closed."
             )
 
             mins = int(interval.split()[0])
@@ -1361,14 +1369,14 @@ else:
             start = (
                 datetime.combine(
                     date.today(),
-                    time.fromisoformat(profile.get("wake", "07:00"))
+                    dt_time.fromisoformat(profile.get("wake", "07:00"))
                 )
                 + timedelta(minutes=mins)
             )
 
             end = datetime.combine(
                 date.today(),
-                time.fromisoformat(profile.get("bedtime", "22:00"))
+                dt_time.fromisoformat(profile.get("bedtime", "22:00"))
             )
 
             if end <= start - timedelta(minutes=mins):
@@ -1377,7 +1385,6 @@ else:
             times = []
 
             while start < end and len(times) < 24:
-
                 times.append(start.strftime("%I:%M %p"))
                 start += timedelta(minutes=mins)
 
@@ -1386,15 +1393,10 @@ else:
                 if times else "No reminder times in this schedule."
             )
 
-    # --------------------------------------------------------
-    # NEW DAY
-    # --------------------------------------------------------
-
     st.divider()
 
     if st.button("Start a new day / refresh today's view"):
-
         st.info(
-            "Your entries are grouped by date. "
+            "Your entries are automatically grouped by date. "
             "Today's progress starts fresh on the next calendar day."
         )
