@@ -1,4 +1,4 @@
-# 💧 WaterBuddy — Droppy Edition
+# 💧 WaterBuddy 
 
 ### Every drop has a purpose. Every sip makes a difference.
 
