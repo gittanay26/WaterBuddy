@@ -1,4 +1,21 @@
 
+        if st.button(
+            "RESTART ONBOARDING",
+            use_container_width=True
+        ):
+
+            st.session_state.profile = {}
+            st.session_state.step = 0
+            st.session_state.page = "onboarding"
+            st.session_state.goal_animation_done = False
+
+            # Keep water history when restarting the profile.
+            for key in ["dial_weight", "dial_height"]:
+                if key in st.session_state:
+                    del st.session_state[key]
+
+            st.rerun()
+
 import streamlit as st
 import pandas as pd
 import time
@@ -30,6 +47,7 @@ from auth_system import (
     save_profile,
     add_water_log_db,
     delete_water_log_db,
+    resend_verification,
 )
 
 init_database()
@@ -37,7 +55,12 @@ init_database()
 if not auth_gate():
     st.stop()
 
-current_user = st.session_state["wb_user"]
+# Guest users have no database account. Their data stays in this session only.
+is_guest = bool(st.session_state.get("wb_guest", False))
+current_user = st.session_state.get("wb_user")
+
+if not is_guest and not current_user:
+    st.stop()
 
 
 # ============================================================
@@ -190,19 +213,35 @@ DEFAULTS = {
     "dial_height": 60
 }
 
-# Load this account's saved profile and hydration history once per session.
-if st.session_state.get("loaded_user_id") != current_user["user_id"]:
+# Load account data once per signed-in user. Guest data is session-only.
+if not is_guest and st.session_state.get("loaded_user_id") != current_user["user_id"]:
     saved_profile, saved_logs = load_user_data(current_user["user_id"])
-    st.session_state.clear()
-    st.session_state["wb_user"] = current_user
+
+    # Clear only WaterBuddy app state, preserving the authenticated account.
+    for key in list(st.session_state.keys()):
+        if key not in {"wb_user"}:
+            del st.session_state[key]
+
     st.session_state["loaded_user_id"] = current_user["user_id"]
     for key, value in DEFAULTS.items():
         st.session_state[key] = value
+
     st.session_state["profile"] = saved_profile or {}
     st.session_state["water_logs"] = saved_logs or []
+
     if saved_profile:
         st.session_state["page"] = "dashboard"
-        st.session_state["step"] = 0
+
+elif is_guest and st.session_state.get("loaded_guest_session") is not True:
+    # Start a clean, temporary guest session.
+    for key in list(st.session_state.keys()):
+        if key not in {"wb_user", "wb_guest"}:
+            del st.session_state[key]
+
+    for key, value in DEFAULTS.items():
+        st.session_state[key] = value
+
+    st.session_state["loaded_guest_session"] = True
 
 for key, value in DEFAULTS.items():
     if key not in st.session_state:
@@ -369,12 +408,23 @@ def today_total():
 
 
 def add_water(amount):
-    log = add_water_log_db(
-        current_user["user_id"],
-        int(amount),
-        datetime.now().strftime("%I:%M %p"),
-        date.today().isoformat()
-    )
+    log_time = datetime.now().strftime("%I:%M %p")
+    log_date = date.today().isoformat()
+
+    if not is_guest:
+        log = add_water_log_db(
+            current_user["user_id"],
+            int(amount),
+            log_time,
+            log_date
+        )
+    else:
+        log = {
+            "amount": int(amount),
+            "time": log_time,
+            "date": log_date
+        }
+
     st.session_state.water_logs.append(log)
 
 
@@ -877,9 +927,16 @@ else:
 
     with st.sidebar:
         st.markdown("### Account")
-        st.write(current_user["email"])
-        if st.button("LOG OUT", use_container_width=True):
-            logout()
+        if is_guest:
+            st.info("GUEST MODE · Data is temporary")
+            if st.button("EXIT GUEST", use_container_width=True):
+                for key in list(st.session_state.keys()):
+                    del st.session_state[key]
+                st.rerun()
+        else:
+            st.write(current_user["email"])
+            if st.button("LOG OUT", use_container_width=True):
+                logout()
 
     goal = int(profile.get("goal", 2000))
     total = today_total()
@@ -1075,8 +1132,11 @@ else:
 
             if st.button("DELETE SELECTED ENTRY"):
                 selected_log = st.session_state.water_logs[options[selected]]
-                if selected_log.get("id") is not None:
-                    delete_water_log_db(current_user["user_id"], selected_log["id"])
+                if not is_guest and selected_log.get("id") is not None:
+                    delete_water_log_db(
+                        current_user["user_id"],
+                        selected_log["id"]
+                    )
                 del st.session_state.water_logs[options[selected]]
                 st.rerun()
 
@@ -1208,27 +1268,11 @@ else:
             "Restart the six onboarding steps and calculate your goal again."
         )
 
-        if st.button(
-            "RESTART ONBOARDING",
-            use_container_width=True
-        ):
-
-            st.session_state.profile = {}
-            st.session_state.step = 0
-            st.session_state.page = "onboarding"
-            st.session_state.goal_animation_done = False
-
-            # Keep water history when restarting the profile.
-            for key in ["dial_weight", "dial_height"]:
-                if key in st.session_state:
-                    del st.session_state[key]
-
-            st.rerun()
-
     st.divider()
 
     st.caption("WaterBuddy · Your hydration habit companion")
 
-# Save profile changes for the currently signed-in account.
-if st.session_state.get("profile"):
+# Persist profile changes only for registered, verified accounts.
+# Guest profiles are intentionally temporary and never written to SQLite.
+if not is_guest and st.session_state.get("profile"):
     save_profile(current_user["user_id"], st.session_state["profile"])
