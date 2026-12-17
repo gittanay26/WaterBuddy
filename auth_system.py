@@ -4,6 +4,7 @@
 # in Streamlit Cloud > App settings > Secrets. Never commit real keys to GitHub.
 
 import hashlib
+import html
 import json
 import re
 import secrets
@@ -114,7 +115,7 @@ def get_app_url():
 
 # ----------------------- BREVO API EMAIL --------------------
 
-def send_email(to_email, subject, body):
+def send_email(to_email, subject, body, html_body=None):
     """Send transactional email through Brevo v3 API (not SMTP)."""
     api_key = get_secret("BREVO_API_KEY")
     sender_email = get_secret("BREVO_SENDER_EMAIL")
@@ -133,6 +134,9 @@ def send_email(to_email, subject, body):
         "subject": str(subject),
         "textContent": str(body),
     }
+    if html_body:
+        payload["htmlContent"] = html_body
+
     headers = {
         "accept": "application/json",
         "api-key": str(api_key),
@@ -215,12 +219,14 @@ def send_verification_email(user_id, username, email):
 
     token = create_token(user_id, "verify")
     link = app_url + "/?" + urlencode({"action": "verify", "token": token})
-    body = f"""Hello {username},
+    safe_name = html.escape(str(username))
+    safe_link = html.escape(link, quote=True)
+
+    text_body = f"""Hello {username},
 
 Welcome to WaterBuddy!
 
 Verify your email by opening this link:
-
 {link}
 
 This link expires in 30 minutes and can only be used once.
@@ -229,7 +235,29 @@ If you did not create this account, ignore this email.
 
 WaterBuddy Team
 """
-    return send_email(email, "Verify your WaterBuddy account", body)
+
+    html_body = f'''<!doctype html>
+<html>
+  <body style="margin:0;padding:32px 12px;background:#f2f7fb;font-family:Arial,sans-serif;color:#183047;">
+    <div style="max-width:520px;margin:0 auto;padding:34px 28px;background:#ffffff;border-radius:18px;text-align:center;">
+      <div style="font-size:38px;font-weight:700;color:#087eBA;">💧 WaterBuddy</div>
+      <h2 style="margin:26px 0 12px;">Hello {safe_name}!</h2>
+      <p style="font-size:16px;line-height:1.6;">Welcome to WaterBuddy. Please verify your email address to activate your account.</p>
+      <p style="margin:28px 0;">
+        <a href="{safe_link}" style="display:inline-block;padding:15px 30px;background:#087eba;color:#ffffff;text-decoration:none;border-radius:9px;font-size:15px;font-weight:700;">VERIFY MY EMAIL</a>
+      </p>
+      <p style="font-size:13px;line-height:1.5;color:#687987;">This button expires in 30 minutes and can only be used once.</p>
+      <p style="margin-top:28px;color:#183047;">WaterBuddy Team 💧</p>
+    </div>
+  </body>
+</html>'''
+
+    return send_email(
+        email,
+        "Verify your WaterBuddy account",
+        text_body,
+        html_body=html_body,
+    )
 
 
 def verify_email(raw_token):
