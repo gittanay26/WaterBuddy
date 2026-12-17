@@ -1,21 +1,4 @@
 
-        if st.button(
-            "RESTART ONBOARDING",
-            use_container_width=True
-        ):
-
-            st.session_state.profile = {}
-            st.session_state.step = 0
-            st.session_state.page = "onboarding"
-            st.session_state.goal_animation_done = False
-
-            # Keep water history when restarting the profile.
-            for key in ["dial_weight", "dial_height"]:
-                if key in st.session_state:
-                    del st.session_state[key]
-
-            st.rerun()
-
 import streamlit as st
 import pandas as pd
 import time
