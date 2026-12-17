@@ -187,61 +187,7 @@ The interface is designed to maintain a consistent appearance across onboarding 
 
 ---
 
-## ⚙️ How to Run the Project Locally
 
-Follow these steps to run WaterBuddy on your computer.
-
-### Step 1 — Clone the Repository
-
-```bash
-git clone https://github.com/gittanay26/WaterBuddy.git
-```
-
-### Step 2 — Open the Project Folder
-
-```bash
-cd WaterBuddy
-```
-
-### Step 3 — Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### Step 4 — Run the Application
-
-```bash
-streamlit run app.py
-```
-
-The application will open in your default browser.
-
----
-
-## 📁 Project Structure
-
-```text
-WaterBuddy/
-│
-├── app.py
-│
-├── requirements.txt
-│
-└── README.md
-```
-
----
-
-## 🔒 Data and Application Notes
-
-- This version does not require user login or account creation.
-- The application does not use a database.
-- Profile and water-tracking information are maintained using Streamlit session state.
-- Data may not remain available after the application session ends or restarts.
-- Reminder preferences do not represent push notifications.
-
----
 
 ## ⚠️ Important Health Disclaimer
 
@@ -280,21 +226,7 @@ Possible future developments include:
 
 ---
 
-## 👨‍💻 Developed By
 
-**Tanay Jaiswal**
-
-Registration Number: **1000701**
-
-Subject: **Artificial Intelligence (AI)**
-
-Project: **Course 2 FA2**
-
-### Project Links
-
-- 💧 **Live Application:** [Open WaterBuddy](https://watterbuddy-tanayjaiswal.streamlit.app/)
-
----
 
 <p align="center">
 
